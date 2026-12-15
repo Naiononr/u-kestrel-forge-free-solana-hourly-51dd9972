@@ -4,7 +4,7 @@
 Strategy, designed for a 72-hour forward window with no warm-up history and a
 buy-and-hold baseline to beat:
 
-- Start 80% invested, equal weight across the whole universe, so an early
+- Start 75% invested, equal weight across the whole universe, so an early
   rally is not missed while there is no history to rank symbols with.
 - Rebalance every 12 bars into the top 5 symbols by a relative score that
   blends short-horizon momentum (3h) against longer-horizon reversal
@@ -32,9 +32,9 @@ import statistics
 import sys
 
 # --- strategy parameters (validated on the kit dev window, see README) ---
-INIT_EXPOSURE = 0.80
-BASE_EXPOSURE = 0.65
-EXPOSURE_SLOPE = 0.45
+INIT_EXPOSURE = 0.75
+BASE_EXPOSURE = 0.68
+EXPOSURE_SLOPE = 0.42
 EXPOSURE_SCALE = 0.015
 MIN_EXPOSURE = 0.30
 MAX_EXPOSURE = 1.00
@@ -237,7 +237,17 @@ class Bot:
         )
         if due:
             self.stopped = set()
-        if not due and not stop_sell:
+        if not due and stop_sell:
+            # Between rebalances a stop only exits its own symbol. Letting it
+            # trigger a full rebalance churns the book and bleeds fees.
+            for sym in stop_sell:
+                self.stopped.add(sym)
+            return [
+                self._order("sell", sym, "qty", self.positions[sym])
+                for sym in stop_sell
+                if sym in self.positions
+            ][: self.max_orders]
+        if not due:
             return []
         targets = self.target_weights()
         for sym in stop_sell:
